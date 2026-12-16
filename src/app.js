@@ -1,4 +1,5 @@
 import { lessons, stages } from './lessons.js'
+import { summaries } from './summaries.js'
 import { directories, home } from './files.js'
 import { execute, commands } from './shell.js'
 import { labFor } from './lab.js'
@@ -123,6 +124,8 @@ function selectChapter(next) {
   $('#time').textContent = '约 ' + lesson.minutes + ' 分钟'
   $('h1').textContent = lesson.title
   $('#scenario').textContent = lesson.intro
+  $('#chapter-summary').open = false
+  $('#summary-text').textContent = summaries[lesson.id]
   $('#vocab').innerHTML = [...new Set(lesson.tasks.filter(t => t.example).flatMap(t => t.example.split(' | ').map(stage => stage.split(' ')[0])))]
     .map(cmd => '<button title="查看 ' + cmd + ' 用法">' + cmd + '</button>').join('')
   drawArt(lesson.icon)

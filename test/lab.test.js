@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { lessons, stages } from '../src/lessons.js'
+import { summaries } from '../src/summaries.js'
 import { execute } from '../src/shell.js'
 import { labFor } from '../src/lab.js'
 import { pendingTask, renderTask } from '../src/tasks.js'
@@ -120,6 +121,11 @@ function inspect(id, step, host, line) {
   const lesson = lessons.find(l => l.id === id)
   return execute(line, lesson.start, labFor(lesson, step, undefined, undefined, host))
 }
+
+test('每个章节都有独立的速览总结', () => {
+  assert.deepEqual(Object.keys(summaries).sort(), lessons.map(lesson => lesson.id).sort())
+  for (const lesson of lessons) assert.equal(summaries[lesson.id].trim().split(/\n\s*\n/).length, 3, lesson.name)
+})
 
 test('分阶段目录覆盖所有章节，存档 ID 唯一，旧版二十章仍按原序排列', () => {
   assert.equal(new Set(lessons.map(l => l.id)).size, lessons.length)
