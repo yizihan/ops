@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpsLab · Linux 运维练习场</title>
+  <link rel="stylesheet" href="./src/style.css">
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <a href="#command" class="skip">跳到终端</a>
+  <header>
+    <div class="wrap row">
+      <div class="brand"><span data-icon="terminal"></span>OpsLab</div>
+      <span class="subtitle">Linux 运维练习场</span>
+      <button id="reference"><span data-icon="book"></span>命令速查</button>
+      <button id="shortcuts" aria-label="快捷键" title="快捷键"><span data-icon="keyboard"></span><span>快捷键</span></button>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="chapterbar row">
+      <button id="catalog" aria-haspopup="dialog" aria-label="全部课程"><span data-icon="tasks"></span><span id="stage"></span><span data-icon="down"></span></button>
+      <nav aria-label="选择章节"></nav>
+      <select id="chapter-select" aria-label="选择章节"></select>
+      <div class="overall">总进度 <progress aria-label="总进度"></progress><strong id="total"></strong></div>
+    </div>
+    <div class="intro">
+      <div>
+        <div class="meta"><span id="chapter"></span><span data-icon="clock"></span><span id="time"></span></div>
+        <h1></h1>
+        <p id="scenario"></p>
+      </div>
+      <canvas id="art" width="144" height="60" aria-hidden="true"></canvas>
+    </div>
+    <div class="workspace">
+      <section class="guide" aria-label="任务面板">
+        <div class="panelbar row">
+          <span data-icon="tasks"></span><h2>练习任务</h2>
+          <span id="count"></span>
+        </div>
+        <div id="tasks" aria-live="polite"></div>
+        <div id="quiz"></div>
+        <div class="vocabulary">
+          <span>本章命令</span><div id="vocab"></div>
+        </div>
+      </section>
+      <section class="terminal" aria-label="本地模拟终端">
+        <div class="panelbar row">
+          <span data-icon="terminal"></span><h2>模拟终端</h2>
+          <span class="online">本地运行</span>
+          <button id="clear" title="清屏 (Ctrl + L)" aria-label="清屏"><span data-icon="eraser"></span><span>清屏</span></button>
+          <button id="reset" title="重置本章" aria-label="重置本章"><span data-icon="reset"></span><span>重置</span></button>
+          <button id="expand" title="放大终端" aria-label="放大终端"><span data-icon="expand"></span></button>
+        </div>
+        <div id="hosts" role="group" aria-label="切换模拟终端所在主机" hidden>
+          <button data-host="client">客户端 <span>198.51.100.18</span></button>
+          <button data-host="server">服务器 <span>192.0.2.20</span></button>
+        </div>
+        <div class="console">
+          <div id="output" role="log" aria-label="终端输出"></div>
+          <form autocomplete="off">
+            <span class="prompt"><strong>dev@opslab</strong>:<b></b>$</span>
+            <input id="command" aria-label="输入 Linux 命令" placeholder=" " spellcheck="false" autocapitalize="none" maxlength="512" enterkeyhint="send">
+          </form>
+        </div>
+        <div class="status row">
+          <span data-icon="folder"></span><span id="path"></span>
+          <span class="keys">↑ ↓ &nbsp;历史命令</span>
+          <span class="keys">Ctrl + L &nbsp;清屏</span>
+          <button id="enter" type="button">↵ &nbsp;执行</button>
+        </div>
+      </section>
+    </div>
+    <div id="storage-message" role="status"></div>
+  </main>
+  <dialog aria-labelledby="dialog-title">
+    <div class="row">
+      <h2 id="dialog-title"></h2>
+      <button id="close" aria-label="关闭"><span data-icon="close"></span></button>
+    </div>
+    <div id="content"></div>
+  </dialog>
+</body>
+</html>
