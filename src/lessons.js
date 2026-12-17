@@ -5,6 +5,7 @@ import { logLessons } from './reports.js'
 import { accessLessons } from './connectivity.js'
 import { fieldLessons } from './field.js'
 import { diagnosticLessons } from './diagnostics.js'
+import { serviceLessons } from './service.js'
 
 const asset = 'app.b72d.js'
 const access = logs + '/access.log'
@@ -1184,14 +1185,16 @@ export const lessons = [
     explain: '磁盘文件、运行中的服务和客户端验证分别提供不同证据。有多个入口时，还需要确认实际负责 HTTPS 的网关或负载均衡器也已更新。'
   },
   ...logLessons,
-  ...diagnosticLessons
+  ...diagnosticLessons,
+  ...serviceLessons
 ]
 
 const groups = [
   ['files', 'Linux 与站点基础'], ['listen', 'IP 访问与防火墙'],
   ['subnet', '网络排查进阶'], ['incident', '综合实战'],
   ['disk', '服务器与自动部署'], ['images', '容器与反向代理'],
-  ['cache', '浏览器与站点交付'], ['stats', '日志与性能分析']
+  ['cache', '浏览器与站点交付'], ['stats', '日志与性能分析'],
+  ['autostart', '服务管理与排障']
 ]
 
 export const stages = groups.map(([id, name], i) => {

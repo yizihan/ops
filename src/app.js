@@ -107,7 +107,7 @@ function selectChapter(next) {
   index = next
   const lesson = lessons[index]
   host = lesson.access ? lesson.tasks[states[index].step]?.host ?? 'client' : undefined
-  if (states[index].step < lesson.evidence) host = 'client'
+  if (lesson.access && states[index].step < lesson.evidence) host = 'client'
   const session = sessions[index]
   cursor = session.history.length
   draft = input.value = ''
@@ -116,7 +116,8 @@ function selectChapter(next) {
     print('Welcome to OpsLab!', 'welcome')
     print('输入 help 查看命令，按 ↑ ↓ 切换历史。', 'muted')
     print('当前目录  ' + states[index].cwd, 'muted')
-    if (lesson.evidence) print('自由排查 · 手动切换客户端和服务器。四项证据可任意顺序收集，重复查询不会重复计分。', 'muted')
+    if (lesson.evidence) print('自由排查 · ' + (lesson.access ? '手动切换客户端和服务器。' : '') +
+      '可任意顺序收集 ' + lesson.evidence + ' 项证据，重复查询不会重复计分。', 'muted')
     else if (lesson.access) print('终端随任务切换主机，也可点上方按钮复查。两端共用练习目录，服务器已具备只读查询权限。', 'muted')
     session.started = true
   }

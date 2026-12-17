@@ -46,6 +46,8 @@ test('已通过的步骤可回看提示和讲解，仅当前步骤允许填入�
 
 test('练习提示、通关回看和命令帮助均按命令解释缩写', () => {
   const terms = {
+    journalctl: ['journal control', '-u', 'unit', '-b', 'boot', '-n', 'lines'],
+    systemctl: ['system control'],
     printenv: ['print environment'], getent: ['get entries', 'ahostsv4'], ping: ['-c', 'count', 'ICMP'],
     ip: ['Internet Protocol'], 'firewall-cmd': ['command'], ufw: ['Uncomplicated Firewall'],
     iptables: ['list', 'numeric', 'verbose'], nft: ['nftables'],
@@ -131,8 +133,9 @@ test('分阶段目录覆盖所有章节，存档 ID 唯一，旧版二十章仍�
   assert.equal(new Set(lessons.map(l => l.id)).size, lessons.length)
   assert.ok(stages.every(stage => stage.start >= 0 && stage.start < stage.end))
   assert.deepEqual(stages.flatMap(s => lessons.slice(s.start, s.end)), lessons)
-  assert.deepEqual(lessons.filter(l => !l.access).map(l => l.id),
+  assert.deepEqual(lessons.filter(l => !l.access).slice(0, 20).map(l => l.id),
     'files logs routing permissions services disk scripting deployment images containers compose proxy cache gzip dns tls stats latency cpu memory'.split(' '))
+  assert.deepEqual(lessons.slice(32, 36).map(l => l.id), ['autostart', 'bootlog', 'unit', 'restart'])
 })
 
 test('同一目标按前缀选择出口，VPN 修复保留项目库，回显丢包仍可收到 HTTP 响应', () => {
@@ -329,6 +332,87 @@ test('订单服务启动前后，接口、端口和服务进程号一致', () =>
   assert.equal(check(6, url).status, 200)
   assert.ok(!lesson.tasks[6].check(check(6, 'curl -I portal.test/')))
   assert.equal(check(0, url).status, 502)
+})
+
+test('预览服务的启用状态和运行状态分别变化，错误单元与越步写操作被拒绝', () => {
+  const lesson = lessons.find(l => l.id === 'autostart')
+  const check = (step, line) => run(lesson, step, line)
+  assert.equal(check(0, 'systemctl is-enabled portal-preview.service').text, 'disabled')
+  assert.equal(check(4, 'systemctl is-enabled portal-preview').text, 'enabled')
+  const inactive = check(4, 'systemctl is-active portal-preview')
+  assert.equal(inactive.text, 'inactive')
+  assert.equal(lesson.tasks[6].check(inactive), false)
+  assert.doesNotMatch(check(4, 'ss -ltnp').text, /5173/)
+  assert.equal(check(4, 'curl -I 127.0.0.1:5173').exitCode, 7)
+  assert.match(check(6, 'ss -ltnp').text, /5173.*pid=6200/)
+  assert.equal(check(6, 'curl --head 127.0.0.1:5173').version, 'v2')
+  assert.ok(check(3, 'systemctl enable portal-preview | cat').error)
+  assert.ok(check(3, 'systemctl start portal-preview').error)
+  assert.ok(check(5, 'systemctl start orders-api').error)
+  assert.ok(check(5, 'systemctl start portal-preview extra').error)
+  assert.ok(check(6, 'curl -I 127.0.0.1:3100').error)
+  assert.equal(check(0, 'systemctl is-active portal-preview').text, 'inactive')
+})
+
+test('启动日志先区分单元和启动周期再截取末尾，修复不抹去历史错误', () => {
+  const lesson = lessons.find(l => l.id === 'bootlog')
+  const check = (step, flags) => run(lesson, step, 'journalctl ' + flags)
+  const current = check(2, '-b -u portal-preview.service')
+  assert.ok(lesson.tasks[2].check(current))
+  assert.doesNotMatch(current.text, /Dec 16/)
+  assert.doesNotMatch(check(2, '-u portal-preview -b -1').text, /ENOENT/)
+  assert.ok(!lesson.tasks[2].check(check(2, '-u portal-preview')))
+  assert.doesNotMatch(check(2, '-u portal-preview -b -n 2').text, /ENOENT/)
+  assert.equal(run(lesson, 5, 'systemctl is-active portal-preview').text, 'failed')
+  assert.match(check(6, '-u portal-preview -b').text, /ENOENT.*node\[6200\]/s)
+  assert.ok(lesson.tasks[6].check(check(6, '--lines 2 --boot 0 --unit portal-preview')))
+  for (const flags of ['-b', '-u orders-api', '-u portal-preview -n 0', '-u portal-preview -b -2',
+    '-u portal-preview -b -b', '-u portal-preview -n 2 extra']) assert.ok(check(2, flags).error)
+  assert.ok(execute('journalctl -u portal-preview', home).error)
+})
+
+test('重读单元只改变管理器属性，重启后进程和响应才切换', () => {
+  const lesson = lessons.find(l => l.id === 'unit')
+  const check = (step, line) => run(lesson, step, line)
+  const property = 'systemctl show -p WorkingDirectory portal-preview'
+  const url = 'curl -I http://127.0.0.1:5173/'
+  assert.match(check(0, 'systemctl cat portal-preview').text, /WorkingDirectory=.*v2/)
+  assert.match(check(0, property).text, /v1$/)
+  assert.ok(check(3, 'systemctl daemon-reload portal-preview').error)
+  assert.ok(check(3, 'systemctl daemon-reload | cat').error)
+  assert.ok(check(3, 'systemctl restart portal-preview').error)
+  assert.match(check(4, property).text, /v2$/)
+  assert.match(check(4, 'systemctl status portal-preview').text, /Main PID: 6100/)
+  assert.ok(!lesson.tasks.at(-1).check(check(4, url)))
+  assert.ok(check(6, 'systemctl restart portal-preview | cat').error)
+  assert.match(check(7, 'systemctl status portal-preview').text, /Main PID: 6200/)
+  assert.equal(check(7, url).version, 'v2')
+  assert.match(check(0, property).text, /v1$/)
+})
+
+test('重启故障可乱序取证，旧站的 200、释放端口和清除失败状态都不能代替恢复', () => {
+  const lesson = lessons.find(l => l.id === 'restart')
+  const check = (step, line) => run(lesson, step, line)
+  const state = { step: 0, found: [] }
+  for (const i of [3, 1, 0, 2]) {
+    const result = check(state.step, lesson.tasks[i].example)
+    assert.equal(pendingTask(lesson, state, result), i)
+    state.found.push(i)
+    state.step++
+    assert.equal(pendingTask(lesson, state, result), -1)
+  }
+  const url = lesson.tasks[3].example
+  const active = 'systemctl is-active portal-preview'
+  assert.equal(check(0, url).status, 200)
+  assert.ok(!lesson.tasks.at(-1).check(check(0, url)))
+  assert.match(check(5, 'ss -ltnp').text, /5173.*2178/)
+  assert.doesNotMatch(check(6, 'ss -ltnp').text, /5173/)
+  assert.equal(check(6, active).text, 'failed')
+  assert.ok(check(6, 'systemctl reset-failed portal-preview | cat').error)
+  assert.equal(check(7, active).text, 'inactive')
+  assert.equal(check(7, url).exitCode, 7)
+  assert.equal(check(9, active).text, 'active')
+  assert.ok(lesson.tasks.at(-1).check(check(9, url)))
 })
 
 test('构建机区分挂载点、容量和 inode，清理只作用于项目缓存', () => {

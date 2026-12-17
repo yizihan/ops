@@ -158,5 +158,25 @@ Nginx 的 location 与 proxy_pass 中是否包含 URI，会影响转发路径。
 
 用 vmstat 1 3 观察后续采样间隔的 si、so，再用 ps 按 RSS 排序并检查高占用进程参数。RSS 包含共享页面，直接相加可能重复计算。
 
-本例将图片处理批次从 128 降到 16，总任务量不变；对照 available 与换页速率，判断压力是否缓解。交换空间仍有占用时，也要看当前换页活动和多个采样间隔。`
+本例将图片处理批次从 128 降到 16，总任务量不变；对照 available 与换页速率，判断压力是否缓解。交换空间仍有占用时，也要看当前换页活动和多个采样间隔。`,
+  autostart: `主机重启后先看 systemctl status 的 Loaded 和 Active。portal-preview 单元可以正常加载，但没有启用，当前也没有运行。
+
+用 systemctl cat 查看 [Install] 中的 WantedBy。单独执行 enable 会建立自启链接。此时 is-active 仍为 inactive，要恢复当前服务还需 start。
+
+用 is-enabled 和 is-active 分别核对启用状态与当前运行状态，再请求本机入口核对站点和版本。后续可在计划重启时验证完整的开机流程。`,
+  bootlog: `当 status 显示 exit-code 时，用 journalctl -u portal-preview -b 读取该单元本次开机的日志。保留了历史日志时，可用 -b -1 对照上一次开机。
+
+沿时间线从失败记录向前找应用错误。这里的 ENOENT 指向缺失的 site.json，和单元文件中 ExecStart 指定的配置路径一致。
+
+从相同版本的发布包恢复配置并确认可读，启动后用 -n 2 检查最新记录。对照时间、进程号和 HTTP 版本标识，区分历史错误与当前状态。`,
+  unit: `磁盘文件、管理器加载的单元属性和当前进程可能分别处在不同版本。用 systemctl cat 看磁盘定义，再用 systemctl show -p WorkingDirectory 查看管理器记录的目录。
+
+本例手工更新了单元文件。daemon-reload 让管理器读到 v2，但正在处理请求的进程仍从 v1 启动。通过同一入口可以观察到这个差异。
+
+在变更窗口内 restart，让新进程使用 v2 工作目录。结合 status 中的主进程号和响应头中的站点、版本确认变更结果。`,
+  restart: `portal-preview 启动失败，5173 却能返回 200。用 status 查最终状态，用 journalctl 回溯到 EADDRINUSE，再用 ss 查出监听进程，并通过响应头识别旧站。
+
+自动重试触发启动限速。先确认占用者的归属和下线授权，释放端口。窗口内需要立即重试时，对指定单元执行 reset-failed，清除失败状态和计数。
+
+重置后服务仍未运行。执行 start 后，核对最新日志和监听进程号，再从相同入口检查 X-Site 与 X-Release。只检查状态码会漏掉这次故障。`
 }

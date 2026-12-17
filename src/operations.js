@@ -11,16 +11,16 @@ export const operationCommands = [
   ['npm', '可用 Node package manager 助记。run build 执行项目定义的构建脚本', 'npm run build']
 ]
 
-function sockets(args, running) {
+export function sockets(args, running, previewPid = 2178) {
   const flags = args.join('').replaceAll('-', '')
   if (!args.every(arg => /^-[ltnp]+$/.test(arg)) || ![...'ltnp'].every(flag => flags.includes(flag))) {
     throw new Error('本练习用 ss -ltnp 同时查看监听地址、TCP 端口和进程。')
   }
   const rows = [
     'State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process',
-    'LISTEN 0      511          0.0.0.0:80        0.0.0.0:*    users:(("nginx",pid=42,fd=6))',
-    'LISTEN 0      511        127.0.0.1:5173      0.0.0.0:*    users:(("node",pid=2178,fd=19))'
+    'LISTEN 0      511          0.0.0.0:80        0.0.0.0:*    users:(("nginx",pid=42,fd=6))'
   ]
+  if (previewPid) rows.push('LISTEN 0      511        127.0.0.1:5173      0.0.0.0:*    users:(("node",pid=' + previewPid + ',fd=19))')
   if (running) rows.push('LISTEN 0      511        127.0.0.1:3100      0.0.0.0:*    users:(("node",pid=8432,fd=21))')
   return { running, text: rows.join('\n') }
 }

@@ -5,6 +5,7 @@ import { deliveryCommands, runDelivery } from './delivery.js'
 import { containerHeaders, dockerCommands, dockerState, runDocker } from './docker.js'
 import { operationCommands, runOperation } from './operations.js'
 import { resourceCommands, resourceState, runResource } from './resources.js'
+import { runSystemd, systemdCommands, systemdState } from './systemd.js'
 import { releaseCommands, releaseHeaders, releaseState, runRelease } from './release.js'
 
 export const labCommands = [
@@ -17,6 +18,7 @@ export const labCommands = [
   ['nginx', '-s（signal，信号）向主进程发送信号。reload 表示重新加载配置', 'nginx -s reload'],
   ['chmod', 'change mode，修改权限模式。g（group，所属组）+（增加）r（read，读权限），本题也支持 640', 'chmod g+r theme.css'],
   ...operationCommands,
+  ...systemdCommands,
   ...resourceCommands,
   ...releaseCommands,
   ...dockerCommands,
@@ -33,6 +35,7 @@ export function labFor(lesson, step, previous, requests, host) {
   return {
     delivery,
     access: accessState(lesson, step, done, host),
+    systemd: lesson.systemd ? systemdState(lesson.id, done) : null,
     resource: resourceState(lesson.id, done.has('benchmark')),
     dns: lesson.id === 'dns',
     refreshed: done.has('expireDns'),
@@ -118,6 +121,9 @@ export function runLab(cmd, args, lab, resolve, input) {
   }
   function requireStep(action) {
     if (lab.next !== action) throw new Error('请在对应任务中执行这项修改。模拟环境保持原状。')
+  }
+  if (cmd === 'journalctl' || (lab.systemd && ['systemctl', 'ss', 'curl'].includes(cmd))) {
+    return runSystemd(cmd, args, lab.systemd, requireStep)
   }
   if (cmd === 'curl' ? lab.dns || lab.tls : networkCommands.some(([name]) => name === cmd)) {
     return runNetwork(cmd, args, lab, resolve, input, requireStep)

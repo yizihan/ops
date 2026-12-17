@@ -201,7 +201,8 @@ export function execute(line, cwd, lab = {}) {
     if (stages.length > 1 && stages.some(([cmd, action, subcommand]) =>
       ['cd', 'clear', 'cp', 'nginx', 'chmod', 'npm', 'bash', 'echo', 'sleep'].includes(cmd) ||
       (cmd === 'docker' && action === 'compose' && ['up', 'down', 'exec'].includes(subcommand)) ||
-      (cmd === 'docker' && ['build', 'run', 'stop', 'rm'].includes(action)) || (cmd === 'systemctl' && action === 'start'))) {
+      (cmd === 'docker' && ['build', 'run', 'stop', 'rm'].includes(action)) ||
+      (cmd === 'systemctl' && ['start', 'enable', 'restart', 'daemon-reload', 'reset-failed'].includes(action)))) {
       fail('管道中不能切换目录、清屏或修改模拟环境。')
     }
     return stages.reduce((input, stage) => {
