@@ -6,6 +6,8 @@ import { accessLessons } from './connectivity.js'
 import { fieldLessons } from './field.js'
 import { diagnosticLessons } from './diagnostics.js'
 import { serviceLessons } from './service.js'
+import { recoveryLessons } from './recovery.js'
+import { workshopLessons } from './workshops.js'
 
 const asset = 'app.b72d.js'
 const access = logs + '/access.log'
@@ -1186,7 +1188,9 @@ export const lessons = [
   },
   ...logLessons,
   ...diagnosticLessons,
-  ...serviceLessons
+  ...serviceLessons,
+  ...recoveryLessons,
+  ...workshopLessons
 ]
 
 const groups = [
@@ -1194,7 +1198,9 @@ const groups = [
   ['subnet', '网络排查进阶'], ['incident', '综合实战'],
   ['disk', '服务器与自动部署'], ['images', '容器与反向代理'],
   ['cache', '浏览器与站点交付'], ['stats', '日志与性能分析'],
-  ['autostart', '服务管理与排障']
+  ['autostart', '服务管理与排障'], ['checksum', '备份与恢复'],
+  ['cron', '定时任务与巡检'], ['groups', '用户与权限管理'], ['ssh', 'SSH 与远程运维'],
+  ['balance', 'Nginx 进阶'], ['mysql', 'MySQL 运维']
 ]
 
 export const stages = groups.map(([id, name], i) => {

@@ -2,8 +2,10 @@ import { bundle, bundleSize, current as link, directories, fieldFiles, files, ho
 import { labCommands, readText, runLab } from './lab.js'
 import { writeLessonLine } from './release.js'
 import { processText, textCommands } from './text.js'
+import { archiveVisible, recovery } from './archive.js'
+import { runPractice, workshop } from './practice.js'
 
-export const commands = [
+const common = [
   ['pwd', 'print working directory，显示当前工作目录的绝对路径', 'pwd'],
   ['cd', 'change directory，切换目录。.. 表示上一级，~ 表示主目录', 'cd /var/www/shop'],
   ['ls', 'list，列出目录内容。-la 合并了 -l（long，长格式）和 -a（all，含隐藏项）', 'ls -la dist'],
@@ -14,10 +16,16 @@ export const commands = [
   ['|', 'pipe，管道。把前一条命令的输出传给后一条命令', 'cat access.log | grep 404'],
   ['wc', 'word count，统计文本。-l（lines）只统计行数', 'wc -l performance.log'],
   ...textCommands,
-  ...labCommands,
   ['clear', '清空终端显示，保留练习进度', 'clear'],
   ['help', '列出支持的命令和用法', 'help']
 ]
+
+export const commands = [...common, ...labCommands]
+
+export function commandsFor({ practice }) {
+  if (!practice) return commands
+  return [...common, ...practice.views.map(({ example, hint }) => [example.split(' ')[0], hint, example])]
+}
 
 function fail(message) {
   throw new Error(message)
@@ -53,6 +61,12 @@ function parse(line) {
 }
 
 function visible(path, lab) {
+  if (path === workshop) return !!lab.practice
+  if (path.startsWith(workshop + '/')) {
+    if (!lab.practice || !(path === lab.practice.start || path.startsWith(lab.practice.start + '/'))) return false
+    return directories.has(path) || readText(path, lab) !== null
+  }
+  if (path === recovery || path.startsWith(recovery + '/')) return archiveVisible(path, lab.archive)
   const entry = fieldFiles[path]
   if (entry) return lab.access?.id === entry.id && lab.access.host === entry.host
   if (path === pack && lab.cleaned) return false
@@ -103,7 +117,8 @@ function list(path, flags, lab) {
     }
     const size = dir ? 4096 : item === pack ? 6 * 1024 ** 3 : item === staticRoot + bundle ? bundleSize
       : new TextEncoder().encode(readText(item, lab)).length + 1
-    const metadata = item === style
+    const permission = lab.practice?.permissions[item]?.(lab.practice.done)
+    const metadata = permission ? permission.metadata : item === style
       ? (lab.readable === false ? '-rw-------' : '-rw-r-----') + ' 1 dev www-data'
       : (dir ? 'drwxr-xr-x 2' : '-rw-r--r-- 1') + ' dev dev'
     return metadata + ' ' +
@@ -111,7 +126,7 @@ function list(path, flags, lab) {
   }).join(long ? '\n' : '  ')
 }
 
-function run([cmd, ...args], cwd, input, lab) {
+function run([cmd, ...args], cwd, input, lab, piped) {
   const result = { cmd, cwd, text: '' }
   const pathFor = path => resolve(cwd, path, lab)
   const usage = () => fail('用法示例  ' + commands.find(([name]) => name === cmd)[2])
@@ -124,12 +139,15 @@ function run([cmd, ...args], cwd, input, lab) {
     }
     return value
   }
+  if (lab.practice && !common.some(([name]) => name === cmd)) {
+    return { ...result, ...runPractice([cmd, ...args], cwd, lab, piped, parse) }
+  }
   if (labCommands.some(([name]) => name === cmd)) {
     return { ...result, ...runLab(cmd, args, lab, pathFor, input) }
   } else if (cmd === 'pwd' || cmd === 'clear' || cmd === 'help') {
     if (args.length) usage()
     if (cmd === 'pwd') result.text = cwd
-    if (cmd === 'help') result.text = commands.map(([, desc, example]) => example.padEnd(29) + '  ' + desc).join('\n')
+    if (cmd === 'help') result.text = commandsFor(lab).map(([, desc, example]) => example.padEnd(29) + '  ' + desc).join('\n')
   } else if (cmd === 'cd' || cmd === 'ls') {
     const options = cmd === 'ls' ? flags('la') : ''
     if (args.length > 1) usage()
@@ -139,6 +157,7 @@ function run([cmd, ...args], cwd, input, lab) {
       if (!directories.has(result.path)) fail(result.path + ': Not a directory')
       result.cwd = result.path
     } else {
+      result.options = options
       result.text = list(result.path, options, lab)
     }
   } else if (['cat', 'head', 'tail', 'grep', 'wc', 'awk', 'sort', 'uniq'].includes(cmd)) {
@@ -152,6 +171,7 @@ function run([cmd, ...args], cwd, input, lab) {
       else if (args[0]?.startsWith('-')) usage()
     }
     const options = cmd === 'grep' ? flags('inF') : cmd === 'sort' ? flags('nr') : cmd === 'uniq' ? flags('c') : ''
+    if (cmd === 'head' || cmd === 'tail') result.count = count
     const expression = cmd === 'awk' ? args.shift() : null
     if (cmd === 'awk' && !expression) usage()
     const pattern = cmd === 'grep' ? args.shift() : null
@@ -163,6 +183,10 @@ function run([cmd, ...args], cwd, input, lab) {
       result.path = pathFor(args[0])
       if (result.path === link) fail(result.path + ': Is a directory')
       if (directories.has(result.path)) fail(result.path + ': Is a directory')
+      const permission = lab.practice?.permissions[result.path]?.(lab.practice.done)
+      if (permission && !permission.readable) {
+        return { ...result, exitCode: 1, pipeline: [cmd], text: cmd + ': ' + args[0] + ': Permission denied' }
+      }
       text = readText(result.path, lab)
     } else {
       result.path = input.path
@@ -200,13 +224,14 @@ export function execute(line, cwd, lab = {}) {
     const stages = parse(line)
     if (stages.length > 1 && stages.some(([cmd, action, subcommand]) =>
       ['cd', 'clear', 'cp', 'nginx', 'chmod', 'npm', 'bash', 'echo', 'sleep'].includes(cmd) ||
+      (cmd === 'tar' && !['-tzf', '-ztf'].includes(action)) ||
       (cmd === 'docker' && action === 'compose' && ['up', 'down', 'exec'].includes(subcommand)) ||
       (cmd === 'docker' && ['build', 'run', 'stop', 'rm'].includes(action)) ||
       (cmd === 'systemctl' && ['start', 'enable', 'restart', 'daemon-reload', 'reset-failed'].includes(action)))) {
       fail('管道中不能切换目录、清屏或修改模拟环境。')
     }
     return stages.reduce((input, stage) => {
-      const result = run(stage, cwd, input, lab)
+      const result = run(stage, cwd, input, lab, stages.length > 1)
       if (input?.request && !result.request) result.request = input.request
       return result
     }, null)

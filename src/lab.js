@@ -6,6 +6,8 @@ import { containerHeaders, dockerCommands, dockerState, runDocker } from './dock
 import { operationCommands, runOperation } from './operations.js'
 import { resourceCommands, resourceState, runResource } from './resources.js'
 import { runSystemd, systemdCommands, systemdState } from './systemd.js'
+import { archiveCommands, archiveState, archiveText, recoveryFiles, runArchive } from './archive.js'
+import { snapshot } from './practice.js'
 import { releaseCommands, releaseHeaders, releaseState, runRelease } from './release.js'
 
 export const labCommands = [
@@ -19,6 +21,7 @@ export const labCommands = [
   ['chmod', 'change mode，修改权限模式。g（group，所属组）+（增加）r（read，读权限），本题也支持 640', 'chmod g+r theme.css'],
   ...operationCommands,
   ...systemdCommands,
+  ...archiveCommands,
   ...resourceCommands,
   ...releaseCommands,
   ...dockerCommands,
@@ -36,6 +39,8 @@ export function labFor(lesson, step, previous, requests, host) {
     delivery,
     access: accessState(lesson, step, done, host),
     systemd: lesson.systemd ? systemdState(lesson.id, done) : null,
+    archive: lesson.archive ? archiveState(lesson.id, done) : null,
+    practice: lesson.practice ? { ...lesson.practice, done } : null,
     resource: resourceState(lesson.id, done.has('benchmark')),
     dns: lesson.id === 'dns',
     refreshed: done.has('expireDns'),
@@ -54,6 +59,8 @@ export function labFor(lesson, step, previous, requests, host) {
 }
 
 export function readText(path, lab) {
+  if (lab.practice && Object.hasOwn(lab.practice.files, path)) return snapshot(lab.practice.files[path], lab.practice.done)
+  if (lab.archive && Object.hasOwn(recoveryFiles, path)) return archiveText(path, lab.archive)
   if (lab.access) {
     const text = policyText(path, lab.access)
     if (text !== undefined) return text
@@ -121,6 +128,9 @@ export function runLab(cmd, args, lab, resolve, input) {
   }
   function requireStep(action) {
     if (lab.next !== action) throw new Error('请在对应任务中执行这项修改。模拟环境保持原状。')
+  }
+  if (cmd === 'tar' || cmd === 'sha256sum' || (cmd === 'curl' && lab.archive)) {
+    return runArchive(cmd, args, lab.archive, resolve, requireStep)
   }
   if (cmd === 'journalctl' || (lab.systemd && ['systemctl', 'ss', 'curl'].includes(cmd))) {
     return runSystemd(cmd, args, lab.systemd, requireStep)

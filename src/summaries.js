@@ -1,4 +1,7 @@
+import { workshopSummaries } from './workshops.js'
+
 export const summaries = {
+  ...workshopSummaries,
   files: `浏览器打开前端站点时，通常先获取 index.html，再按其中的 script 和 link 地址加载 JS、CSS。首页能打开，并不代表这些资源也能正常加载。
 
 先用 pwd 确认当前位置，再用 cd /var/www/shop 进入项目，ls dist 查看构建目录，cat dist/index.html 读取入口文件。路径以 / 开头是绝对路径；其他路径通常相对于当前目录。
@@ -178,5 +181,25 @@ Nginx 的 location 与 proxy_pass 中是否包含 URI，会影响转发路径。
 
 自动重试触发启动限速。先确认占用者的归属和下线授权，释放端口。窗口内需要立即重试时，对指定单元执行 reset-failed，清除失败状态和计数。
 
-重置后服务仍未运行。执行 start 后，核对最新日志和监听进程号，再从相同入口检查 X-Site 与 X-Release。只检查状态码会漏掉这次故障。`
+重置后服务仍未运行。执行 start 后，核对最新日志和监听进程号，再从相同入口检查 X-Site 与 X-Release。只检查状态码会漏掉这次故障。`,
+  checksum: `版本标记和文件名都正确时，脚本仍可能在同步途中被截断。用 cat 读取发布系统独立保留的 SHA256SUMS，核对预期版本和文件路径。
+
+sha256sum 后接文件名可计算单个摘要。用 sha256sum -c SHA256SUMS 批量比对，FAILED 表示读到的内容不符，FAILED open or read 表示文件无法打开或读取。
+
+从已核验的同版本产物重新同步异常文件，保留原清单逐项复测。校验通过只说明所列文件与基准一致，页面功能还要另行验证。`,
+  backup: `备份前先用 ls -la dist 找到隐藏版本标记，读主脚本确认按需加载的依赖，再对照发布清单核实备份源。
+
+在 dist 的上一级执行 tar -czf backups/portal-0900.tar.gz dist。整个目录作为输入，包内保留 dist 前缀。把归档写到源目录之外，先确认目标没有同名文件。
+
+用 tar -tzf 查看归档成员，接上管道和 grep 单独检查订单脚本。成员列表只能说明包内有哪些路径，仍需独立保存备份并定期试恢复。`,
+  restore: `订单脚本误删后，先记录原目录的校验结果。核对归档顶层路径，确认隔离目录为空，避免残留文件掩盖备份缺失项。
+
+tar -xzf 配合 -C restore 将 dist 提取到 restore/dist。随后用 cd restore 切换终端目录，再执行 sha256sum -c ../SHA256SUMS，按原清单检查副本。
+
+在 restore.test 请求脚本并检查类型和版本，再从 portal.test 复测同一路径。隔离站已可用，原站仍返回 404，演练没有覆盖故障现场。`,
+  recovery: `从正式站的 404 路径出发，对照可信清单和两次归档。09:30 的备份已经缺少 orders.js，09:00 的备份保留了这份依赖。
+
+将候选包解到隔离目录，逐项校验版本和文件，并从隔离站验证实际响应。经批准后切换整份已验收的副本，保留原目录便于复盘和回退。
+
+从原域名复测订单脚本和订单深链，分别核对 JavaScript、HTML 和版本。保留多个时间点的备份，记录恢复依据，再用浏览器确认业务流程。`
 }

@@ -1,3 +1,6 @@
+import { recoveryFiles } from './archive.js'
+import { workshopFiles } from './workshops.js'
+
 export const home = '/home/dev'
 export const policyDir = '/srv/access'
 export const aclFile = policyDir + '/subnet-acl.txt'
@@ -188,6 +191,8 @@ export const fieldFiles = {
 }
 
 export const files = {
+  ...workshopFiles,
+  ...recoveryFiles,
   ...Object.fromEntries(Object.entries(fieldFiles).map(([path, entry]) => [path, entry.text])),
   [policyDir + '/flow.log']: `10:15:01 NAT 198.51.100.18 -> 203.0.113.9   translated ports 49152-65535
 10:15:02 IN  TCP 203.0.113.9:53124 -> 192.0.2.20:8080  SYN     ACCEPT

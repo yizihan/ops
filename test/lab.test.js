@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { lessons, stages } from '../src/lessons.js'
 import { summaries } from '../src/summaries.js'
 import { execute } from '../src/shell.js'
@@ -46,6 +47,17 @@ test('已通过的步骤可回看提示和讲解，仅当前步骤允许填入�
 
 test('练习提示、通关回看和命令帮助均按命令解释缩写', () => {
   const terms = {
+    'getent group': ['get entries', 'group'], 'crontab -l': ['cron table', '-l', 'list'],
+    'ssh -G': ['Secure Shell', '-G'], 'scp -P': ['secure copy', '-P'],
+    'rsync -ani': ['remote sync', 'archive', 'dry run', 'itemize changes'],
+    'rsync -ai': ['remote sync', 'archive', 'itemize changes'],
+    'sudo -l': ['sudo', 'list'], getfacl: ['file access control list', 'mask'],
+    setfacl: ['file access control list', 'modify', 'mask'],
+    mysql: ['-e', 'execute'], mysqldump: ['--single-transaction', '--result-file', '--no-tablespaces'],
+    sha256sum: ['SHA-256', 'Secure Hash Algorithm', '-c', 'check'],
+    'tar -czf': ['tape archiver', '-c', 'create', '-z', 'gzip', '-f', 'file'],
+    'tar -tzf': ['tape archiver', '-t', 'list', '-z', 'gzip', '-f', 'file'],
+    'tar -xzf': ['tape archiver', '-x', 'extract', '-C', 'change directory', '-z', 'gzip', '-f', 'file'],
     journalctl: ['journal control', '-u', 'unit', '-b', 'boot', '-n', 'lines'],
     systemctl: ['system control'],
     printenv: ['print environment'], getent: ['get entries', 'ahostsv4'], ping: ['-c', 'count', 'ICMP'],
@@ -77,25 +89,27 @@ test('练习提示、通关回看和命令帮助均按命令解释缩写', () =>
     'docker compose exec web nginx -t': ['execute', '-t', 'test', '测试'],
     'docker compose exec web nginx -s': ['execute', '-s', 'signal', '信号', 'reload']
   }
-  const help = execute('help', home).text.split('\n')
   const curlTerms = {
     '--connect-timeout': ['建连'],
     '--resolve': ['指定', '地址'],
-    '-I': ['--head', 'HEAD'], '-H': ['header', 'If-None-Match'], '-s': ['silent'],
+    '-I': ['--head', 'HEAD'], '-H': ['header'], '-s': ['silent'], '-i': ['include'], '-X': ['request'],
     '-o': ['output', '/dev/null'], '-D': ['dump-header'], '-w': ['write-out', 'size_download'],
     '--compressed': ['压缩', '解压']
   }
-  for (const { tasks } of lessons) {
-    for (const [i, task] of tasks.entries()) {
+  for (const lesson of lessons) {
+    const help = execute('help', lesson.start, labFor(lesson, 0)).text.split('\n')
+    for (const [i, task] of lesson.tasks.entries()) {
       if (task.choices) continue
       const [cmd, option] = task.example.split(' ')
       const key = cmd === 'docker' && option === 'compose'
         ? task.example.split(' ').slice(0, task.example.startsWith('docker compose exec ') ? 6 : 3).join(' ')
         : cmd + ' ' + option
-      const entry = cmd === 'curl' ? help.filter(line => line.startsWith('curl ')).join('\n')
-        : help.find(line => line.startsWith(['nginx', 'df', 'systemctl', 'docker', 'openssl', 'ps', 'free'].includes(cmd) ? key : cmd + ' '))
+      const entry = lesson.practice?.views.some(v => v.example === task.example) ? help.find(line => line.startsWith(task.example + ' '))
+        : cmd === 'curl' ? help.filter(line => line.startsWith('curl ')).join('\n')
+        : help.find(line => line.startsWith(['nginx', 'df', 'systemctl', 'docker', 'openssl', 'ps', 'free', 'tar'].includes(cmd) ? key : cmd + ' '))
       const required = cmd === 'curl'
         ? task.example.split(' ').filter(arg => arg.startsWith('-') && arg !== '-').flatMap(arg => [arg, ...curlTerms[arg]])
+          .concat(task.example.includes('If-None-Match') ? ['If-None-Match'] : [])
         : terms[key] ?? terms[cmd] ?? []
       for (const term of required) {
         assert.ok(entry?.includes(term), 'help: ' + term)
@@ -136,6 +150,7 @@ test('分阶段目录覆盖所有章节，存档 ID 唯一，旧版二十章仍�
   assert.deepEqual(lessons.filter(l => !l.access).slice(0, 20).map(l => l.id),
     'files logs routing permissions services disk scripting deployment images containers compose proxy cache gzip dns tls stats latency cpu memory'.split(' '))
   assert.deepEqual(lessons.slice(32, 36).map(l => l.id), ['autostart', 'bootlog', 'unit', 'restart'])
+  assert.deepEqual(lessons.slice(36, 40).map(l => l.id), ['checksum', 'backup', 'restore', 'recovery'])
 })
 
 test('同一目标按前缀选择出口，VPN 修复保留项目库，回显丢包仍可收到 HTTP 响应', () => {
@@ -413,6 +428,99 @@ test('重启故障可乱序取证，旧站的 200、释放端口和清除失败�
   assert.equal(check(7, url).exitCode, 7)
   assert.equal(check(9, active).text, 'active')
   assert.ok(lesson.tasks.at(-1).check(check(9, url)))
+})
+
+test('发布校验使用与样例内容一致的 SHA-256，重新同步只改变损坏的文件', () => {
+  const lesson = lessons.find(l => l.id === 'checksum')
+  const check = (step, line) => run(lesson, step, line)
+  const manifest = check(0, 'cat SHA256SUMS').text
+  assert.equal(check(6, 'cat SHA256SUMS').text, manifest)
+  for (const line of manifest.split('\n')) {
+    const [expected, name] = line.split('  ')
+    for (const step of [0, 6]) {
+      const actual = createHash('sha256').update(check(step, 'cat ' + name).text + '\n').digest('hex')
+      assert.equal(check(step, 'sha256sum ./' + name).hash, actual)
+      assert.equal(actual === expected, step === 6 || name !== 'dist/assets/orders.js')
+    }
+  }
+  assert.equal(check(0, 'sha256sum --check SHA256SUMS').exitCode, 1)
+  assert.equal(check(6, 'sha256sum -c SHA256SUMS').exitCode, 0)
+  assert.ok(check(0, 'sha256sum -c dist/index.html').error)
+  assert.ok(check(0, 'sha256sum -c SHA256SUMS extra').error)
+  assert.ok(check(0, 'sha256sum /home/dev/.profile').error)
+  assert.ok(execute('ls /srv/recovery', home).error)
+  assert.ok(execute('sha256sum -c SHA256SUMS', home).error)
+})
+
+test('归档只允许指定步骤和目标，列出成员与管道筛选不会解包', () => {
+  const lesson = lessons.find(l => l.id === 'backup')
+  const check = (step, line) => run(lesson, step, line)
+  const file = 'backups/portal-0900.tar.gz'
+  const create = 'tar -czf ' + file + ' dist'
+  assert.ok(check(0, create).error)
+  assert.ok(check(4, 'tar -tzf ' + file).error)
+  assert.ok(check(4, 'tar -czf dist/copy.tar.gz dist').error)
+  assert.ok(check(4, 'tar -czf ' + file + ' dist/assets').error)
+  assert.ok(check(4, create + ' | cat').error)
+  assert.ok(check(4, 'cat SHA256SUMS | ' + create).error)
+  assert.ok(lesson.tasks[4].check(check(4, 'tar -zcf ./' + file + ' dist/')))
+  assert.ok(check(5, create).error)
+  assert.match(check(5, 'tar -ztf ./' + file).text, /dist\/\.release/)
+  assert.ok(check(5, 'tar -tzf ' + file + ' extra').error)
+  assert.ok(check(5, 'tar -tzf SHA256SUMS').error)
+  assert.ok(!lesson.tasks[7].check(check(7, 'cat SHA256SUMS | grep orders.js')))
+  assert.ok(!lesson.tasks[7].check(check(7, 'tar -tzf ' + file + ' | grep app.js')))
+  assert.equal(check(7, 'ls restore').text, '')
+  assert.equal(check(0, 'ls backups').text, '')
+})
+
+test('隔离恢复限制归档和目标，校验清单相对于当前目录查找文件', () => {
+  const lesson = lessons.find(l => l.id === 'restore')
+  const check = (step, line, cwd = lesson.start) => execute(line, cwd, labFor(lesson, step))
+  const extract = 'tar -xzf backups/portal-0900.tar.gz'
+  const copy = lesson.start + '/restore'
+  assert.ok(check(0, extract + ' -C restore').error)
+  assert.ok(check(3, 'cd restore/dist').error)
+  assert.ok(check(3, 'cat restore/dist/.release').error)
+  for (const suffix of ['', ' -C dist', ' -C restore/..', ' -C restore extra', ' -C restore | cat']) {
+    assert.ok(check(3, extract + suffix).error)
+  }
+  assert.ok(lesson.tasks[3].check(check(3, extract + ' -C ./restore/')))
+  assert.equal(check(4, 'cat restore/dist/.release').text, 'v2')
+  assert.ok(check(4, 'cat dist/assets/orders.js').error)
+  const original = check(6, 'sha256sum -c SHA256SUMS')
+  assert.match(original.text, /orders\.js: FAILED open or read/)
+  assert.ok(!lesson.tasks[6].check(original))
+  assert.ok(lesson.tasks[6].check(check(6, 'sha256sum --check ../SHA256SUMS', copy)))
+  assert.ok(check(6, 'sha256sum -c ../../SHA256SUMS', copy + '/dist').error)
+  assert.ok(!lesson.tasks[5].check(check(5, 'cat dist/.release')))
+  assert.equal(check(9, 'curl -I http://portal.test/assets/orders.js').status, 404)
+  assert.ok(check(0, 'ls restore/dist').error)
+})
+
+test('恢复实战区分两个恢复点，隔离验收和正式切换分别生效', () => {
+  const lesson = lessons.find(l => l.id === 'recovery')
+  const check = (step, line) => run(lesson, step, line)
+  const state = { step: 0, found: [] }
+  for (const i of [2, 3, 0, 1]) {
+    const result = check(state.step, lesson.tasks[i].example)
+    assert.equal(pendingTask(lesson, state, result), i)
+    state.found.push(i)
+    state.step++
+    assert.equal(pendingTask(lesson, state, result), -1)
+  }
+  assert.ok(check(5, 'tar -xzf backups/portal-0930.tar.gz -C restore').error)
+  const live = 'curl -I http://portal.test/assets/orders.js'
+  const preview = 'curl -I http://restore.test/assets/orders.js'
+  assert.equal(check(5, preview).status, 404)
+  assert.equal(check(6, preview).status, 200)
+  assert.equal(check(9, live).status, 404)
+  assert.ok(!lesson.tasks[10].check(check(10, preview)))
+  assert.ok(!lesson.tasks[10].check(check(10, 'curl -I portal.test/orders/42')))
+  assert.ok(lesson.tasks[10].check(check(10, live)))
+  assert.ok(check(10, 'curl -I http://other.test/assets/orders.js').error)
+  assert.ok(check(10, 'cat dist/assets/orders.js').error)
+  assert.equal(check(0, live).status, 404)
 })
 
 test('构建机区分挂载点、容量和 inode，清理只作用于项目缓存', () => {

@@ -1,7 +1,7 @@
 import { lessons, stages } from './lessons.js'
 import { summaries } from './summaries.js'
 import { directories, home } from './files.js'
-import { execute, commands } from './shell.js'
+import { execute, commandsFor } from './shell.js'
 import { labFor } from './lab.js'
 import { lastResult } from './release.js'
 import { pendingTask, renderTask } from './tasks.js'
@@ -362,7 +362,7 @@ function reference(filter) {
     '<div class="ref"><strong>连接超时</strong>从客户端选路和出口策略查起，再看主机防火墙、安全组、子网 ACL 和回程。按实际源地址与端口核对日志。</div>' +
     '<div class="ref"><strong>收到 403 / 404</strong>先确认响应来自代理、网关还是应用，再查站点权限和路径。HTTPS 证书报错时核对访问域名与证书。</div>' : ''
   show('命令速查', guide + '<p>示例路径取决于当前目录。grep 按普通文本匹配。请按本章提示选择访问地址和操作主机。所有操作均为模拟。</p>' +
-    commands.filter(([name]) => !filter || name === filter).map(([name, desc, example]) =>
+    commandsFor(lessons[index]).filter(([name]) => !filter || name === filter).map(([name, desc, example]) =>
       '<div class="ref"><strong>' + name + '</strong>' + desc + '<code>' + example + '</code></div>'
     ).join(''))
 }
