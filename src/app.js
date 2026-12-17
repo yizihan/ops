@@ -1,7 +1,8 @@
 import { lessons, stages } from './lessons.js'
 import { summaries } from './summaries.js'
 import { directories, home } from './files.js'
-import { execute, commandsFor } from './shell.js'
+import { execute } from './shell.js'
+import { renderReference } from './reference.js'
 import { labFor } from './lab.js'
 import { lastResult } from './release.js'
 import { pendingTask, renderTask } from './tasks.js'
@@ -11,6 +12,7 @@ const $ = selector => document.querySelector(selector)
 const input = $('#command')
 const output = $('#output')
 const terminal = $('.terminal')
+const referencePanel = $('#reference-panel')
 const dialog = $('dialog')
 const key = 'opslab.v1'
 const fresh = lesson => ({ cwd: lesson.start, step: 0, passed: false })
@@ -74,7 +76,9 @@ function print(text, type = '') {
 function focusInput() {
   input.focus({ preventScroll: true })
   $('.console').scrollTop = $('.console').scrollHeight
-  if (input.getBoundingClientRect().bottom > window.innerHeight) input.scrollIntoView({ block: 'center' })
+  const bottom = !referencePanel.hidden && window.matchMedia('(max-width: 760px)').matches
+    ? referencePanel.getBoundingClientRect().top : window.innerHeight
+  if (input.getBoundingClientRect().bottom > bottom) input.scrollIntoView({ block: 'center' })
 }
 
 function fill(text) {
@@ -129,6 +133,7 @@ function selectChapter(next) {
   $('#summary-text').textContent = summaries[lesson.id]
   $('#vocab').innerHTML = [...new Set(lesson.tasks.filter(t => t.example).flatMap(t => t.example.split(' | ').map(stage => stage.split(' ')[0])))]
     .map(cmd => '<button title="查看 ' + cmd + ' 用法">' + cmd + '</button>').join('')
+  if (!referencePanel.hidden) updateReference()
   drawArt(lesson.icon)
   prompt()
   render()
@@ -328,7 +333,10 @@ function toggleTerminal() {
 $('#expand').onclick = toggleTerminal
 document.addEventListener('keydown', e => {
   if (dialog.open || e.isComposing) return
-  if (e.key === 'Escape' && terminal.classList.contains('expanded')) toggleTerminal()
+  if (e.key === 'Escape') {
+    if (terminal.classList.contains('expanded')) toggleTerminal()
+    else if (!referencePanel.hidden) setReference(false)
+  }
   if (e.target !== input) return
   if (e.ctrlKey && e.key.toLowerCase() === 'l') {
     e.preventDefault()
@@ -352,22 +360,35 @@ $('#close').onclick = () => dialog.close()
 dialog.onclick = e => { if (e.target === dialog) dialog.close() }
 $('#shortcuts').onclick = () => show('快捷键',
   '<p><code>Enter</code> 执行当前命令</p><p><code>↑ ↓</code> 切换历史命令</p>' +
-  '<p><code>Ctrl + L</code> 清屏并保留进度</p><p><code>Esc</code> 关闭弹窗或还原终端</p>')
+  '<p><code>Ctrl + L</code> 清屏并保留进度</p><p><code>Esc</code> 关闭弹窗、还原终端或收起命令速查</p>')
 
-function reference(filter) {
-  const guide = lessons[index].access && !filter ?
-    '<h3>浏览器打不开目标 IP</h3>' +
-    '<p>先记录实际请求的协议、地址、端口和时间。比对浏览器与客户端 curl 的结果，留意代理、VPN 和重定向。</p>' +
-    '<div class="ref"><strong>连接被拒绝</strong>核对服务端口和 ss 的监听地址。仅监听 127.0.0.1 时，办公机无法连接。策略主动拒绝也可能出现同样的提示。</div>' +
-    '<div class="ref"><strong>连接超时</strong>从客户端选路和出口策略查起，再看主机防火墙、安全组、子网 ACL 和回程。按实际源地址与端口核对日志。</div>' +
-    '<div class="ref"><strong>收到 403 / 404</strong>先确认响应来自代理、网关还是应用，再查站点权限和路径。HTTPS 证书报错时核对访问域名与证书。</div>' : ''
-  show('命令速查', guide + '<p>示例路径取决于当前目录。grep 按普通文本匹配。请按本章提示选择访问地址和操作主机。所有操作均为模拟。</p>' +
-    commandsFor(lessons[index]).filter(([name]) => !filter || name === filter).map(([name, desc, example]) =>
-      '<div class="ref"><strong>' + name + '</strong>' + desc + '<code>' + example + '</code></div>'
-    ).join(''))
+function updateReference(filter) {
+  const content = $('#reference-content')
+  $('#reference-all').hidden = !filter
+  content.innerHTML = renderReference(lessons[index], filter)
+  content.scrollTop = 0
 }
-$('#reference').onclick = () => reference()
-$('#vocab').onclick = e => { if (e.target.matches('button')) reference(e.target.textContent) }
+
+function setReference(open, filter) {
+  const screen = $('.console')
+  // 终端变窄后输出会重新换行，只有原本在底部时才跟随输入行。
+  const atEnd = screen.scrollHeight - screen.scrollTop - screen.clientHeight < 2
+  referencePanel.hidden = !open
+  $('#reference').setAttribute('aria-expanded', String(open))
+  if (open) updateReference(filter)
+  if (window.matchMedia('(min-width: 901px)').matches) {
+    if (atEnd) focusInput()
+    else input.focus({ preventScroll: true })
+  } else if (atEnd) {
+    screen.scrollTop = screen.scrollHeight
+    if (open && (filter || input.value)) input.scrollIntoView({ block: 'center' })
+  }
+}
+
+$('#reference').onclick = () => setReference(referencePanel.hidden)
+$('#reference-close').onclick = () => setReference(false)
+$('#reference-all').onclick = () => setReference(true)
+$('#vocab').onclick = e => { if (e.target.matches('button')) setReference(true, e.target.textContent) }
 
 function reset() {
   show('重置本章？', '<p>本章的模拟环境会恢复初始状态，任务进度、命令历史和输出将被清空。其他章节不受影响。</p>' +

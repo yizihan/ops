@@ -13,7 +13,7 @@
     <div class="wrap row">
       <div class="brand"><span data-icon="terminal"></span>OpsLab</div>
       <span class="subtitle">Linux 运维练习场</span>
-      <button id="reference"><span data-icon="book"></span>命令速查</button>
+      <button id="reference" aria-controls="reference-panel" aria-expanded="false"><span data-icon="book"></span>命令速查</button>
       <button id="shortcuts" aria-label="快捷键" title="快捷键"><span data-icon="keyboard"></span><span>快捷键</span></button>
     </div>
   </header>
@@ -77,6 +77,14 @@
     </div>
     <div id="storage-message" role="status"></div>
   </main>
+  <aside id="reference-panel" aria-labelledby="reference-title" hidden>
+    <div class="panelbar row">
+      <span data-icon="book"></span><h2 id="reference-title">命令速查</h2>
+      <button id="reference-all" hidden>全部命令</button>
+      <button id="reference-close" aria-label="关闭命令速查" title="关闭命令速查 (Esc)"><span data-icon="close"></span></button>
+    </div>
+    <div id="reference-content" tabindex="0" role="region" aria-label="命令说明和示例"></div>
+  </aside>
   <dialog aria-labelledby="dialog-title">
     <div class="row">
       <h2 id="dialog-title"></h2>
